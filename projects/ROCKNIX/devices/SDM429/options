@@ -16,6 +16,9 @@
       ;;
   esac
 
+  # SDM429 generic emulator profile has no 32-bit emulators; skip arm build
+  ENABLE_32BIT="no"
+
   PARTITION_TABLE="gpt"
   HW_CPU="Snapdragon 429"
 

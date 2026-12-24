@@ -7,6 +7,10 @@ on:
         description: "Workflow run ID to reuse aarch64-toolchain (SDM429) artifact from (empty = rebuild toolchain)"
         required: false
         default: "51578769427"
+      reuse_artifacts_run:
+        description: "Workflow run ID to reuse completed aarch64, aarch64 build, rust, mame-lr and qt6 artifacts from (empty = rebuild them)"
+        required: false
+        default: ""
 
 permissions:
   actions: write
@@ -42,19 +46,101 @@ jobs:
       DEVICE: SDM429
       OWNER_LC: rocknix
 
-  build-arm:
-    uses: ./.github/workflows/build-arm.yml
-    secrets: inherit
-    with:
-      PROJECT: ROCKNIX
-      DEVICE: SDM429
-      OWNER_LC: rocknix
+  fetch-aarch64:
+    if: ${{ inputs.reuse_artifacts_run != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download cached aarch64 artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: aarch64 (SDM429)
+          path: .
+          run-id: ${{ inputs.reuse_artifacts_run }}
+          github-token: ${{ github.token }}
+      - name: Download cached aarch64 build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: aarch64 build (SDM429)
+          path: .
+          run-id: ${{ inputs.reuse_artifacts_run }}
+          github-token: ${{ github.token }}
+      - name: Re-publish aarch64 artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: aarch64 (SDM429)
+          path: build.aarch64.tar
+          compression-level: 0
+          if-no-files-found: error
+      - name: Re-publish aarch64 build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: aarch64 build (SDM429)
+          path: build.build.aarch64.tar
+          compression-level: 0
+          if-no-files-found: error
+
+  fetch-aarch64-rust:
+    if: ${{ inputs.reuse_artifacts_run != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download cached rust artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: aarch64-rust (SDM429)
+          path: .
+          run-id: ${{ inputs.reuse_artifacts_run }}
+          github-token: ${{ github.token }}
+      - name: Re-publish rust artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: aarch64-rust (SDM429)
+          path: build.aarch64-rust.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+
+  fetch-aarch64-mame-lr:
+    if: ${{ inputs.reuse_artifacts_run != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download cached mame-lr artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: mame-lr (SDM429)
+          path: .
+          run-id: ${{ inputs.reuse_artifacts_run }}
+          github-token: ${{ github.token }}
+      - name: Re-publish mame-lr artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mame-lr (SDM429)
+          path: build.mame-lr.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+
+  fetch-aarch64-qt6:
+    if: ${{ inputs.reuse_artifacts_run != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download cached qt6 artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: qt6 (SDM429)
+          path: .
+          run-id: ${{ inputs.reuse_artifacts_run }}
+          github-token: ${{ github.token }}
+      - name: Re-publish qt6 artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: qt6 (SDM429)
+          path: build.qt6.tar.zst
+          compression-level: 0
+          if-no-files-found: error
 
   build-aarch64:
     needs:
       - fetch-toolchain
       - build-aarch64-toolchain
-    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ inputs.reuse_artifacts_run == '' && always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64.yml
     secrets: inherit
     with:
@@ -66,7 +152,7 @@ jobs:
     needs:
       - fetch-toolchain
       - build-aarch64-toolchain
-    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ inputs.reuse_artifacts_run == '' && always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-rust.yml
     secrets: inherit
     with:
@@ -78,7 +164,7 @@ jobs:
     needs:
       - fetch-toolchain
       - build-aarch64-toolchain
-    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ inputs.reuse_artifacts_run == '' && always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-mame-lr.yml
     secrets: inherit
     with:
@@ -89,7 +175,7 @@ jobs:
   build-aarch64-qt6:
     needs:
       - build-aarch64
-    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ inputs.reuse_artifacts_run == '' && always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-qt6.yml
     secrets: inherit
     with:
@@ -102,6 +188,9 @@ jobs:
       - build-aarch64
       - build-aarch64-mame-lr
       - build-aarch64-qt6
+      - fetch-aarch64
+      - fetch-aarch64-mame-lr
+      - fetch-aarch64-qt6
     if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-emu-libretro.yml
     secrets: inherit
@@ -115,6 +204,9 @@ jobs:
       - build-aarch64
       - build-aarch64-qt6
       - build-aarch64-rust
+      - fetch-aarch64
+      - fetch-aarch64-qt6
+      - fetch-aarch64-rust
     if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-emu-standalone.yml
     secrets: inherit
@@ -127,7 +219,6 @@ jobs:
     needs:
       - build-aarch64-emu-libretro
       - build-aarch64-emu-standalone
-      - build-arm
     if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-image.yml
     secrets: inherit
@@ -152,7 +243,6 @@ jobs:
             aarch64 build (SDM429)
             aarch64-rust (SDM429)
             aarch64-toolchain (SDM429)
-            arm (SDM429)
             emu-libretro (SDM429)
             emu-standalone (SDM429)
             mame-lr (SDM429)
