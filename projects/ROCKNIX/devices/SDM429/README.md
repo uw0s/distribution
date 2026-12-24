@@ -74,6 +74,13 @@ Full image build is intended for GitHub Actions:
 toolchain and base `ROCKNIX-base-image-SDM429-*` artifact using the upstream
 `ghcr.io/rocknix/rocknix-build:latest` container.
 
+## Platform quirks
+
+`projects/ROCKNIX/packages/hardware/quirks/platforms/SDM429/` provides the
+initial platform profile: touchscreen flag, CPU/GPU frequency paths, single
+A53 cluster affinity, touchscreen event setting and UI service selection
+(KWin/essway when available, otherwise standalone `emustation.service`).
+
 ## Remaining work
 
 1. Run the SDM429 workflow in a public fork and download the base image artifact.

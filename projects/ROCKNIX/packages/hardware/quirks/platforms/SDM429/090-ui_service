@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+
+# Use KWin/essway when built in (full images); fall back to the standalone
+# EmulationStation service for base images that omit KWin.
+if [ -f /usr/lib/systemd/system/kwin.service ]; then
+  UI_SERVICE="kwin.service essway.service"
+else
+  UI_SERVICE="emustation.service"
+fi
+
+cat <<PROFILE >/storage/.config/profile.d/090-ui_service
+UI_SERVICE="${UI_SERVICE}"
+PROFILE

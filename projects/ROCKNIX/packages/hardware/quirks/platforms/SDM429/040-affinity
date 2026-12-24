@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+
+cat <<'PROFILE' >/storage/.config/profile.d/040-affinity
+# SDM429 is a single 4-core Cortex-A53 cluster
+SLOW_CORES="taskset -c 0-3"
+FAST_CORES="taskset -c 0-3"
+PROFILE
