@@ -5,4 +5,5 @@
 cat <<'PROFILE' >/storage/.config/profile.d/001-device_config
 # Device Features
 DEVICE_HAS_TOUCHSCREEN="true"
+DEVICE_MAIN_SCREEN_ROTATION="90"
 PROFILE

@@ -77,9 +77,13 @@ toolchain and base `ROCKNIX-base-image-SDM429-*` artifact using the upstream
 ## Platform quirks
 
 `projects/ROCKNIX/packages/hardware/quirks/platforms/SDM429/` provides the
-initial platform profile: touchscreen flag, CPU/GPU frequency paths, single
-A53 cluster affinity, touchscreen event setting and UI service selection
+platform profile: touchscreen flag, screen rotation, CPU/GPU frequency paths,
+single A53 cluster affinity, touchscreen event setting, ES settings
+(`ScreenRotate=1`, touchscreen enabled) and UI service selection
 (KWin/essway when available, otherwise standalone `emustation.service`).
+Device filesystem overlay adds an ft5x06 touchscreen udev tag, SDL touch→mouse
+settings for ES, and a patch so ES recognizes `pmi632-battery` as the battery
+supply.
 
 ## Remaining work
 

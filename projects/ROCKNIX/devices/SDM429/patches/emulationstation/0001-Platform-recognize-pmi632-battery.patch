@@ -1,0 +1,20 @@
+From: ROCKNIX SM-T295 port
+Subject: [PATCH] Platform: recognize pmi632-battery power supply
+
+The PMI632 SMB2 fuel gauge registers as "pmi632-battery"; ES currently
+only matches names containing "/bat" or "qcom-battery"/"qcom-battmgr-bat",
+so on SM-T295 it falls through to the USB charger and reports 0%%.
+
+--- a/es-core/src/utils/Platform.cpp
++++ b/es-core/src/utils/Platform.cpp
+@@ -430,6 +430,10 @@ namespace Utils
+ 				auto files = Utils::FileSystem::getDirContent("/sys/class/power_supply");
+ 				for (auto file : files)
+ 				{
++					// Qualcomm PMI632 fuel gauge (pmi632-battery)
++					if ((Utils::String::toLower(file).find("pmi632-battery") != std::string::npos) && (batteryRootPath.empty()))
++						batteryRootPath = file;
++
+ 					if ((Utils::String::toLower(file).find("/bat") != std::string::npos) && (batteryRootPath.empty()))
+ 						batteryRootPath = file;
+ 

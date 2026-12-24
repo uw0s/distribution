@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present ROCKNIX (https://github.com/ROCKNIX)
+
+ES_CONF="/storage/.config/emulationstation/es_settings.cfg"
+mkdir -p "${ES_CONF%/*}"
+if [ ! -f "${ES_CONF}" ]; then
+  cp /usr/config/emulationstation/es_settings.cfg "${ES_CONF}"
+fi
+
+if ! grep -q 'name="ScreenRotate"' "${ES_CONF}"; then
+  sed -i 's|</config>|\t<int name="ScreenRotate" value="1" />\n</config>|' "${ES_CONF}"
+fi
+if ! grep -q 'name="DisableTouchscreen"' "${ES_CONF}"; then
+  sed -i 's|</config>|\t<bool name="DisableTouchscreen" value="false" />\n</config>|' "${ES_CONF}"
+fi

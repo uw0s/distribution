@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0
+# SM-T295: make sure the FocalTech ft5x06 touchscreen is tagged for SDL2/ES
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="generic ft5x06 (60)", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1"

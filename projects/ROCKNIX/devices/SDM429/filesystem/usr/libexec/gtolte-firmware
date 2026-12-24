@@ -8,6 +8,15 @@ mkdir -p "$FW" "$FW/wlan/prima" "$FW/qcom"
 
 find_part() {
     name="$1"
+    # Scan sysfs partition names first: works early (before udev labels) and
+    # regardless of whether the eMMC is enumerated as mmcblk0 or mmcblk1.
+    for u in /sys/class/block/mmcblk*/uevent; do
+        [ -r "$u" ] || continue
+        if grep -qx "PARTNAME=$name" "$u"; then
+            dev="/dev/$(basename "$(dirname "$u")")"
+            [ -b "$dev" ] && echo "$dev" && return 0
+        fi
+    done
     for p in /dev/disk/by-partlabel/*; do
         [ -e "$p" ] || continue
         base=$(basename "$p" | tr 'A-Z' 'a-z')
@@ -17,8 +26,8 @@ find_part() {
         fi
     done
     case "$name" in
-        apnhlos) [ -b /dev/mmcblk0p29 ] && echo /dev/mmcblk0p29 && return 0 ;;
-        persist) [ -b /dev/mmcblk0p48 ] && echo /dev/mmcblk0p48 && return 0 ;;
+        apnhlos) for n in mmcblk1p29 mmcblk0p29; do [ -b /dev/$n ] && echo /dev/$n && return 0; done ;;
+        persist) for n in mmcblk1p48 mmcblk0p48; do [ -b /dev/$n ] && echo /dev/$n && return 0; done ;;
     esac
     return 1
 }
