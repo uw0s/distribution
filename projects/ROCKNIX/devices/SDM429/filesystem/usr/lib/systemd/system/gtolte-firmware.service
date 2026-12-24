@@ -3,7 +3,6 @@ Description=Extract SM-T295 WCNSS/WLAN firmware and load WiFi
 DefaultDependencies=no
 After=systemd-remount-fs.service
 Before=systemd-udev-trigger.service
-ConditionPathExists=/dev/mmcblk0
 
 [Service]
 Type=oneshot

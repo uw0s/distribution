@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present ROCKNIX (https://github.com/ROCKNIX)
+
+# Enable the WCNSS/btqcomsmd Bluetooth controller by default once; keep any
+# later user choice made through EmulationStation.
+. /etc/profile.d/001-functions
+
+if [ ! -e /storage/.config/.bluetooth_enabled_default ]; then
+  set_setting controllers.bluetooth.enabled 1
+  touch /storage/.config/.bluetooth_enabled_default
+fi

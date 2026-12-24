@@ -1,0 +1,16 @@
+[Unit]
+Description=SM-T295 touchscreen to absolute virtual mouse bridge
+ConditionPathExists=/dev/uinput
+# Only needed for the standalone EmulationStation/KMSDRM base image; KWin/Wayland
+# full images handle the touchscreen natively via libinput.
+ConditionPathExists=!/usr/lib/systemd/system/kwin.service
+After=systemd-udevd.service
+Before=emustation.service
+
+[Service]
+ExecStart=/usr/bin/gtolte-touchmouse
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

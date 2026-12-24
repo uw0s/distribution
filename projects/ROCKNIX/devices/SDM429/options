@@ -24,23 +24,22 @@
   KERNEL_TARGET="Image"
   KERNEL_MAKE_EXTRACMD=" $(get_kernel_make_extracmd)"
 
-  # Boot via lk2nd extlinux (ext4 boot partition with /extlinux/extlinux.conf)
+  # Boot via lk2nd extlinux (ext2 boot partition with /extlinux/extlinux.conf)
   EXTRA_CMDLINE="rootwait quiet loglevel=3 console=tty0 clk_ignore_unused pd_ignore_unused"
 
   BOOTLOADER="lk2nd"
 
   # Adreno 504 (Freedreno FD505)
   GRAPHIC_DRIVERS="freedreno"
-  PREFER_GLES="no"
-  VULKAN_SUPPORT="yes"
-  VULKAN="vulkan-loader"
+  PREFER_GLES="yes"
+  VULKAN_SUPPORT="no"
   DISPLAYSERVER="wl"
   WINDOWMANAGER="kwin-env"
 
   ADDITIONAL_DRIVERS=""
   FIRMWARE=""
 
-  ADDITIONAL_PACKAGES="inputplumber"
+  ADDITIONAL_PACKAGES="inputplumber gtolte-touchmouse"
 
   DEBUG_TTY="/dev/ttyMSM0"
 
