@@ -131,8 +131,8 @@ if [ "${BOOTLOADER}" = "lk2nd" ]; then
   sync
   dd if=/dev/zero of="${IMG_TMP}/part1.ext4" bs=512 count=0 seek="${SYSTEM_PART_COUNT}" conv=fsync >"${SAVE_ERROR}" 2>&1 || show_error
 
-  echo "image: creating ext4 filesystem on part1..."
-  mke2fs -F -q -t ext4 -T ext4 -O ^orphan_file -m 0 "${IMG_TMP}/part1.ext4"
+  echo "image: creating ext2 filesystem on part1 (lk2nd ext2 driver compatible)..."
+  mke2fs -F -q -t ext2 -I 128 -O ^dir_index,^resize_inode,^extent,^64bit,^metadata_csum,^flex_bg,^huge_file -m 0 "${IMG_TMP}/part1.ext4"
   tune2fs -L "${DISTRO_BOOTLABEL}" "${IMG_TMP}/part1.ext4" >"${SAVE_ERROR}" 2>&1 || show_error
 
   PART1_FS="${IMG_TMP}/part1.fs"

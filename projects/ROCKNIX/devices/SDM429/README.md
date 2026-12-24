@@ -31,16 +31,19 @@ Verified earlier via RAM-booted mainline Linux 7.2.8:
 
 ## Boot
 
-- `BOOTLOADER="lk2nd"`: `scripts/mkimage` builds an **ext4** boot partition
-  (`LABEL=ROCKNIX`) containing:
+- `BOOTLOADER="lk2nd"`: `scripts/mkimage` builds an **ext2** boot partition
+  (`LABEL=ROCKNIX`, 128-byte inodes, no extents/64bit/csum because lk2nd's
+  ext2 driver cannot read ext4) containing:
   - `/extlinux/extlinux.conf` (DEFAULT ROCKNIX, LINUX `/KERNEL`, FDT
     `/dtbs/sdm429-samsung-gtolte-ili9881c.dtb`)
   - `/KERNEL` (ROCKNIX kernel with embedded initramfs)
   - `/SYSTEM` (SquashFS)
   - `/dtbs/*.dtb`
 - Storage partition: ext4 `LABEL=STORAGE`
-- lk2nd scans ext2/3/4 partitions for `/extlinux/extlinux.conf` and ignores FAT,
-  hence the ext4 boot partition.
+- lk2nd scans ext2/3/4 partitions for `/extlinux/extlinux.conf` and ignores FAT;
+  its ext2 driver only supports basic ext2 features, hence the ext2 boot
+  partition. The ROCKNIX kernel has `CONFIG_EXT2_FS=y` so the initramfs can
+  mount it.
 - For internal-eMMC testing without touching Samsung's bootloader: the ext4
   boot partition can be written to `userdata` (label `ROCKNIX`) and the
   storage partition to e.g. `system` (label `STORAGE`); lk2nd will find
