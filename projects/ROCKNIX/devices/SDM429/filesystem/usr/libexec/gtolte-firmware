@@ -77,4 +77,5 @@ while [ $i -lt 20 ]; do
 done
 modprobe wcnss_ctrl 2>/dev/null || true
 modprobe wcn36xx 2>/dev/null || true
+modprobe btqcomsmd 2>/dev/null || true
 exit 0

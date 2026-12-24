@@ -58,8 +58,8 @@ Verified earlier via RAM-booted mainline Linux 7.2.8:
   `gtolte-firmware.service` runs before `systemd-udev-trigger` and copies
   `wcnss.*` from the `apnhlos` partition and `WCNSS_qcom_wlan_nv_l.bin` /
   `WCNSS_wlan_dictionary.dat` from `persist` into
-  `/run/kernel-overlays/firmware`, then loads `qcom_wcnss_pil`, `wcnss_ctrl`
-  and `wcn36xx`.
+  `/run/kernel-overlays/firmware`, then loads `qcom_wcnss_pil`, `wcnss_ctrl`,
+  `wcn36xx` (WiFi) and `btqcomsmd` (Bluetooth, `qcom,wcnss-bt`).
 - `regulatory.db` + `.p7s` are embedded automatically because
   `CONFIG_CFG80211=y`.
 
