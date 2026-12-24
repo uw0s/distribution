@@ -166,4 +166,10 @@
     <file>sdm845-ayn-odin-m0</file>
     <file>sdm845-ayn-odin-m2</file>
   </SDM845>
+  <SDM429 mkimage_options="dtb,extlinux" dtb_prefix="qcom" fdt="dtbs/sdm429-samsung-gtolte-ili9881c.dtb" fdt_type="fdt">
+    <file>sdm429-samsung-gtolte</file>
+    <file>sdm429-samsung-gtolte-ili9881c</file>
+    <file>sdm429-samsung-gtolte-jd9367</file>
+    <file>sdm429-samsung-gtolte-ili9881c-gc8034</file>
+  </SDM429>
 </rocknix>

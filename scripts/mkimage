@@ -72,12 +72,15 @@ SYSTEM_PART_END=$((${SYSTEM_PART_START} + (${SYSTEM_SIZE} * 1024 * 1024 / 512) -
 STORAGE_PART_START=$((${SYSTEM_PART_END} + 1))
 STORAGE_PART_END=$((${STORAGE_PART_START} + (${STORAGE_SIZE} * 1024 * 1024 / 512) - 1))
 
+SYSTEM_FSTYPE="fat32"
+[ "${BOOTLOADER}" = "lk2nd" ] && SYSTEM_FSTYPE="ext4"
+
 if [ "${DISK_LABEL}" = "gpt" ]; then
-  parted -s "${DISK}" -a min unit s mkpart system fat32 ${SYSTEM_PART_START} ${SYSTEM_PART_END}
+  parted -s "${DISK}" -a min unit s mkpart system ${SYSTEM_FSTYPE} ${SYSTEM_PART_START} ${SYSTEM_PART_END}
   parted -s "${DISK}" -a min unit s mkpart storage ext4 ${STORAGE_PART_START} ${STORAGE_PART_END}
   parted -s "${DISK}" set 1 legacy_boot on
 else
-  parted -s "${DISK}" -a min unit s mkpart primary fat32 ${SYSTEM_PART_START} ${SYSTEM_PART_END}
+  parted -s "${DISK}" -a min unit s mkpart primary ${SYSTEM_FSTYPE} ${SYSTEM_PART_START} ${SYSTEM_PART_END}
   parted -s "${DISK}" -a min unit s mkpart primary ext4 ${STORAGE_PART_START} ${STORAGE_PART_END}
   parted -s "${DISK}" set 1 boot on
 fi
@@ -121,6 +124,45 @@ if [ "${PROJECT}" = "Generic" ]; then
   dd if="${DISK}" of="${DISK_BASENAME}.tmp" bs=1M conv=fsync >"${SAVE_ERROR}" 2>&1 || show_error
 fi
 
+if [ "${BOOTLOADER}" = "lk2nd" ]; then
+  # lk2nd boots from an ext2/3/4 partition containing /extlinux/extlinux.conf
+  echo "image: creating sparse file for part1..."
+  SYSTEM_PART_COUNT=$((${SYSTEM_PART_END} - ${SYSTEM_PART_START} + 1))
+  sync
+  dd if=/dev/zero of="${IMG_TMP}/part1.ext4" bs=512 count=0 seek="${SYSTEM_PART_COUNT}" conv=fsync >"${SAVE_ERROR}" 2>&1 || show_error
+
+  echo "image: creating ext4 filesystem on part1..."
+  mke2fs -F -q -t ext4 -T ext4 -O ^orphan_file -m 0 "${IMG_TMP}/part1.ext4"
+  tune2fs -L "${DISTRO_BOOTLABEL}" "${IMG_TMP}/part1.ext4" >"${SAVE_ERROR}" 2>&1 || show_error
+
+  PART1_FS="${IMG_TMP}/part1.fs"
+  mkdir -p "${PART1_FS}"
+
+  echo "image: copying files to part1..."
+  cp "${TARGET_IMG}/${BUILD_NAME}.kernel" "${PART1_FS}/${KERNEL_NAME}"
+  cp "${TARGET_IMG}/${BUILD_NAME}.system" "${PART1_FS}/SYSTEM"
+  cp "${RELEASE_DIR}/target/KERNEL.md5" "${PART1_FS}/${KERNEL_NAME}.md5"
+  cp "${RELEASE_DIR}/target/SYSTEM.md5" "${PART1_FS}/SYSTEM.md5"
+
+  # create bootloader configuration (extlinux.conf, dtbs)
+  if [ -f "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/bootloader/mkimage" ]; then
+    . "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/bootloader/mkimage"
+  elif [ -f "${PROJECT_DIR}/${PROJECT}/bootloader/mkimage" ]; then
+    . "${PROJECT_DIR}/${PROJECT}/bootloader/mkimage"
+  else
+    echo "image: skipping lk2nd. no mkimage script found"
+  fi
+
+  echo "image: populating filesystem on part1..."
+  populatefs -U -d "${PART1_FS}" "${IMG_TMP}/part1.ext4" >"${SAVE_ERROR}" 2>&1 || show_error
+  sync
+
+  echo "image: checking filesystem on part1..."
+  e2fsck -n "${IMG_TMP}/part1.ext4" >"${SAVE_ERROR}" 2>&1 || show_error
+
+  echo "image: merging part1 into disk image..."
+  dd if="${IMG_TMP}/part1.ext4" of="${DISK}" bs=512 seek="${SYSTEM_PART_START}" conv=fsync,notrunc >"${SAVE_ERROR}" 2>&1 || show_error
+else
 # create part1 to format and copy files
 echo "image: creating sparse file for part1..."
 SYSTEM_PART_COUNT=$((${SYSTEM_PART_END} - ${SYSTEM_PART_START} + 1))
@@ -263,6 +305,7 @@ fsck.fat -n "${IMG_TMP}/part1.fat" >"${SAVE_ERROR}" 2>&1 || show_error
 # merge part1 into disk image
 echo "image: merging part1 into disk image..."
 dd if="${IMG_TMP}/part1.fat" of="${DISK}" bs=512 seek="${SYSTEM_PART_START}" conv=fsync,notrunc >"${SAVE_ERROR}" 2>&1 || show_error
+fi # BOOTLOADER lk2nd
 
 # finalize virtual appliance
 if [ "${PROJECT}" = "Generic" ]; then

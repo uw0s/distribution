@@ -19,6 +19,14 @@ PKG_PATCH_DIRS="${LINUX} mainline ${DEVICE} default"
 [[ "${DEVICE}" == RK* ]] && PKG_PATCH_DIRS+=" mainline-rockchip"
 
 case ${DEVICE} in
+  SDM429)
+    # Samsung Galaxy Tab A 8.0 (2019) LTE (SM-T295 / gtolte)
+    PKG_VERSION="bfc65082a3642a2f1448e942e573fea4f51518d9"
+    PKG_URL="https://github.com/yarons/linux_msm89x7.git"
+    PKG_GIT_CLONE_BRANCH="gtowifi/android-7.2.8-r21"
+    PKG_GIT_CLONE_DEPTH="1"
+    PKG_PATCH_DIRS="${LINUX} ${DEVICE} default"
+    ;;
   RK3588)
     PKG_VERSION="b8e62bed74766b6c8c423a767b35495e78b64caf"
     PKG_SHA256="0e0fe5a2f108d525a044e190c3f23a4603cdbf8d54bc1cc488d6ee04b9fc5b3a"
@@ -92,7 +100,7 @@ done
 
 if [ "${DEVICE}" = "RK3326" -o "${DEVICE}" = "RK3566" ]; then
   PKG_DEPENDS_UNPACK+=" generic-dsi"
-elif [ "${DEVICE}" = "SM8250" -o "${DEVICE}" = "H700" -o "${DEVICE}" = "SM8650" -o "${DEVICE}" = "SM8750" -o "${DEVICE}" = "SDM845" ]; then
+elif [ "${DEVICE}" = "SDM429" -o "${DEVICE}" = "SM8250" -o "${DEVICE}" = "H700" -o "${DEVICE}" = "SM8650" -o "${DEVICE}" = "SM8750" -o "${DEVICE}" = "SDM845" ]; then
   PKG_DEPENDS_UNPACK+=" kernel-firmware"
 fi
 
@@ -214,6 +222,17 @@ pre_make_target() {
     cp -a $(get_build_dir intel-ucode)/intel-ucode ${PKG_BUILD}/external-firmware
 
     FW_LIST="$(find ${PKG_BUILD}/external-firmware \( -type f -o -type l \) \( -iname '*.bin' -o -iname '*.fw' -o -path '*/intel-ucode/*' \) | sed 's|.*external-firmware/||' | sort | xargs)"
+
+    ${PKG_BUILD}/scripts/config --set-str CONFIG_EXTRA_FIRMWARE "${FW_LIST}"
+    ${PKG_BUILD}/scripts/config --set-str CONFIG_EXTRA_FIRMWARE_DIR "external-firmware"
+  elif [ "${TARGET_ARCH}" = "aarch64" -a "${DEVICE}" = "SDM429" ]; then
+    # Adreno 504/505 GPU firmware from linux-firmware; WCNSS/NV firmware is
+    # extracted from the tablet's own partitions at boot by the device service.
+    mkdir -p ${PKG_BUILD}/external-firmware/qcom
+      cp -Lv $(get_build_dir kernel-firmware)/.copied-firmware/qcom/a530_pm4.fw ${PKG_BUILD}/external-firmware/qcom
+      cp -Lv $(get_build_dir kernel-firmware)/.copied-firmware/qcom/a530_pfp.fw ${PKG_BUILD}/external-firmware/qcom
+
+    FW_LIST="$(find ${PKG_BUILD}/external-firmware -type f | sed 's|.*external-firmware/||' | sort | xargs)"
 
     ${PKG_BUILD}/scripts/config --set-str CONFIG_EXTRA_FIRMWARE "${FW_LIST}"
     ${PKG_BUILD}/scripts/config --set-str CONFIG_EXTRA_FIRMWARE_DIR "external-firmware"
@@ -419,6 +438,15 @@ makeinstall_target() {
   if [ "${BOOTLOADER}" = "arm-efi" ]; then
     mkdir -p ${INSTALL}/usr/share/bootloader/dtbs
     for dtb in arch/${TARGET_KERNEL_ARCH}/boot/dts/**/*.dtb; do
+      if [ -f ${dtb} ]; then
+        cp -v ${dtb} ${INSTALL}/usr/share/bootloader/dtbs
+      fi
+    done
+  fi
+
+  if [ "${BOOTLOADER}" = "lk2nd" ]; then
+    mkdir -p ${INSTALL}/usr/share/bootloader/dtbs
+    for dtb in arch/${TARGET_KERNEL_ARCH}/boot/dts/qcom/sdm429-samsung-gtolte*.dtb; do
       if [ -f ${dtb} ]; then
         cp -v ${dtb} ${INSTALL}/usr/share/bootloader/dtbs
       fi

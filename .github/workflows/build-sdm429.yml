@@ -1,0 +1,26 @@
+name: Build SDM429 (SM-T295 gtolte) base image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  build-aarch64-toolchain:
+    uses: ./.github/workflows/build-aarch64-toolchain.yml
+    secrets: inherit
+    with:
+      PROJECT: ROCKNIX
+      DEVICE: SDM429
+      OWNER_LC: rocknix
+
+  build-aarch64:
+    needs: build-aarch64-toolchain
+    uses: ./.github/workflows/build-aarch64.yml
+    secrets: inherit
+    with:
+      PROJECT: ROCKNIX
+      DEVICE: SDM429
+      OWNER_LC: rocknix

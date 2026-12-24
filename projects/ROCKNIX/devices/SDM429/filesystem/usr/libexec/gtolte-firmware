@@ -1,0 +1,80 @@
+#!/bin/sh
+# Extract SM-T295 (gtolte) WCNSS/WLAN firmware from the tablet's own eMMC
+# partitions into the runtime firmware overlay, then load the WiFi driver.
+# Run early by gtolte-firmware.service (before systemd-udev-trigger).
+
+FW=/run/kernel-overlays/firmware
+mkdir -p "$FW" "$FW/wlan/prima" "$FW/qcom"
+
+find_part() {
+    name="$1"
+    for p in /dev/disk/by-partlabel/*; do
+        [ -e "$p" ] || continue
+        base=$(basename "$p" | tr 'A-Z' 'a-z')
+        if [ "$base" = "$name" ]; then
+            echo "$p"
+            return 0
+        fi
+    done
+    case "$name" in
+        apnhlos) [ -b /dev/mmcblk0p29 ] && echo /dev/mmcblk0p29 && return 0 ;;
+        persist) [ -b /dev/mmcblk0p48 ] && echo /dev/mmcblk0p48 && return 0 ;;
+    esac
+    return 1
+}
+
+MNT=$(mktemp -d)
+cleanup() {
+    umount "$MNT" 2>/dev/null || true
+    rmdir "$MNT" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+mount_ro() {
+    mount -o ro,noload "$1" "$MNT" 2>/dev/null || mount -o ro "$1" "$MNT" 2>/dev/null
+}
+
+# WCNSS remoteproc firmware (wcnss.mdt + segments) from apnhlos
+if [ ! -f "$FW/wcnss.mdt" ]; then
+    if P=$(find_part apnhlos); then
+        if mount_ro "$P"; then
+            for f in "$MNT"/image/wcnss.*; do
+                [ -e "$f" ] && cp -a "$f" "$FW/"
+            done
+            umount "$MNT" 2>/dev/null || true
+        fi
+    fi
+fi
+
+# WLAN NV calibration + dictionary from persist
+if [ ! -f "$FW/wlan/prima/WCNSS_qcom_wlan_nv.bin" ]; then
+    if P=$(find_part persist); then
+        if mount_ro "$P"; then
+            if [ -f "$MNT/WCNSS_qcom_wlan_nv_l.bin" ]; then
+                cp -a "$MNT/WCNSS_qcom_wlan_nv_l.bin" "$FW/wlan/prima/WCNSS_qcom_wlan_nv.bin"
+            elif [ -f "$MNT/WCNSS_qcom_wlan_nv.bin" ]; then
+                cp -a "$MNT/WCNSS_qcom_wlan_nv.bin" "$FW/wlan/prima/"
+            fi
+            [ -f "$MNT/WCNSS_wlan_dictionary.dat" ] && cp -a "$MNT/WCNSS_wlan_dictionary.dat" "$FW/wlan/prima/"
+            umount "$MNT" 2>/dev/null || true
+        fi
+    fi
+fi
+
+# Optional Adreno fallback (a530_pm4.fw/a530_pfp.fw are embedded in the kernel)
+if [ -d /vendor/firmware ] && [ ! -f "$FW/qcom/a506_zap.mdt" ]; then
+    cp -a /vendor/firmware/a506_zap.* "$FW/qcom/" 2>/dev/null || true
+fi
+
+# Bring up WCNSS/WiFi now that firmware is in place
+modprobe qcom_wcnss_pil 2>/dev/null || true
+i=0
+while [ $i -lt 20 ]; do
+    state=$(cat /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true)
+    [ "$state" = "running" ] && break
+    sleep 0.1
+    i=$((i + 1))
+done
+modprobe wcnss_ctrl 2>/dev/null || true
+modprobe wcn36xx 2>/dev/null || true
+exit 0

@@ -1,0 +1,3 @@
+# SM-T295 (gtolte): firmware is either embedded in the kernel (Adreno a530)
+# or extracted from the tablet's own apnhlos/modem/persist partitions at boot
+# (WCNSS / WLAN NV). Do not install the generic linux-firmware set.

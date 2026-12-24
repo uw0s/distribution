@@ -1,0 +1,29 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# lk2nd extlinux bootloader image support for SM-T295 (gtolte).
+# scripts/mkimage sets PART1_FS to the staging directory of the ext4 boot
+# partition and calls mkimage_all -> mkimage_dtb, mkimage_extlinux.
+
+. config/functions
+
+mkimage_extlinux() {
+  echo "image: creating extlinux.conf (lk2nd)..."
+  mkdir -p "${PART1_FS}/extlinux"
+  cat << EOF > "${PART1_FS}/extlinux/extlinux.conf"
+DEFAULT ROCKNIX
+LABEL ROCKNIX
+  LINUX /${KERNEL_NAME}
+  FDT /$(get_fdt)
+  APPEND boot=LABEL=${DISTRO_BOOTLABEL} disk=LABEL=${DISTRO_DISKLABEL} ${EXTRA_CMDLINE}
+EOF
+}
+
+mkimage_dtb() {
+  echo "image: copying device trees..."
+  if [ -d "${RELEASE_DIR}/3rdparty/bootloader/dtbs" ]; then
+    mkdir -p "${PART1_FS}/dtbs"
+    cp -a "${RELEASE_DIR}/3rdparty/bootloader/dtbs/." "${PART1_FS}/dtbs/"
+  fi
+}
+
+mkimage_all
