@@ -2,13 +2,39 @@ name: Build SDM429 (SM-T295 gtolte) base image
 
 on:
   workflow_dispatch:
+    inputs:
+      reuse_toolchain_run:
+        description: "Workflow run ID to reuse aarch64-toolchain (SDM429) artifact from (empty = rebuild toolchain)"
+        required: false
+        default: "51578769427"
 
 permissions:
   actions: write
   contents: read
 
 jobs:
+  fetch-toolchain:
+    if: ${{ inputs.reuse_toolchain_run != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download cached toolchain artifact from previous run
+        uses: actions/download-artifact@v8
+        with:
+          name: aarch64-toolchain (SDM429)
+          path: .
+          run-id: ${{ inputs.reuse_toolchain_run }}
+          github-token: ${{ github.token }}
+
+      - name: Re-publish toolchain artifact for this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: aarch64-toolchain (SDM429)
+          path: build.aarch64-toolchain.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+
   build-aarch64-toolchain:
+    if: ${{ inputs.reuse_toolchain_run == '' }}
     uses: ./.github/workflows/build-aarch64-toolchain.yml
     secrets: inherit
     with:
@@ -17,7 +43,10 @@ jobs:
       OWNER_LC: rocknix
 
   build-aarch64:
-    needs: build-aarch64-toolchain
+    needs:
+      - fetch-toolchain
+      - build-aarch64-toolchain
+    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64.yml
     secrets: inherit
     with:
