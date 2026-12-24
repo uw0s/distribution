@@ -3,12 +3,6 @@ name: Update kernel configs and docs
 on:
   workflow_dispatch:
   workflow_call:
-  push:
-    paths:
-      - 'projects/ROCKNIX/packages/linux/package.mk'
-      - 'projects/ROCKNIX/packages/virtual/emulators/package.mk'
-    branches:
-      - next
 
 jobs:
   update-kernel-configs-docs:
