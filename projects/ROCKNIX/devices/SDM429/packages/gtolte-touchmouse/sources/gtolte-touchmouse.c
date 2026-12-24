@@ -27,7 +27,7 @@ static int find_touch(char *path, size_t n)
     struct dirent *de;
     while ((de = readdir(d))) {
         if (strncmp(de->d_name, "event", 5) != 0) continue;
-        char namef[256], name[128] = {0};
+        char namef[300], name[256] = {0};
         snprintf(namef, sizeof(namef), "/sys/class/input/%s/device/name", de->d_name);
         FILE *f = fopen(namef, "r");
         if (!f) continue;
@@ -97,7 +97,7 @@ static void syn(int fd) { emit(fd, EV_SYN, SYN_REPORT, 0); }
 
 int main(void)
 {
-    char tpath[128];
+    char tpath[300];
     if (find_touch(tpath, sizeof(tpath)) < 0) {
         fprintf(stderr, "touchscreen not found\n");
         return 1;
