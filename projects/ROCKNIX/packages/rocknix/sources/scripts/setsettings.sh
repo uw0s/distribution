@@ -347,7 +347,7 @@ EOF
 ### Configure retroarch hotkeys
 function configure_hotkeys() {
     log "Configure hotkeys..."
-    local MY_CONTROLLER
+    local MY_CONTROLLER MY_CONTROLLER_CFG ev ev_props vendor_hex product_hex vendor product cfg
 
     if grep -q "Sony Interactive Entertainment DualSense Wireless Controller" /proc/bus/input/devices; then
         # InputPlumber virtual DS5
@@ -358,16 +358,47 @@ function configure_hotkeys() {
         MY_CONTROLLER=$(grep -b4 joypad /proc/bus/input/devices | awk 'BEGIN {FS="\""}; /Name/ {printf $2}')
     fi
 
+    # Some controllers (e.g. Bluetooth Xbox pads via uhid) have no js0 handler
+    # and no "joypad" in their device block. Find them through udev and match
+    # the autoconfig profile by vendor and product IDs.
+    if [ -z "${MY_CONTROLLER}" ]; then
+        for ev in /dev/input/event*; do
+            ev_props=$(udevadm info --query=property --name="${ev}" 2>/dev/null) || continue
+            echo "${ev_props}" | grep -q '^ID_INPUT_JOYSTICK=1$' || continue
+            MY_CONTROLLER=$(cat "/sys/class/input/${ev##*/}/device/name" 2>/dev/null)
+            vendor_hex=$(echo "${ev_props}" | awk -F= '/^ID_VENDOR_ID=/{print $2; exit}')
+            product_hex=$(echo "${ev_props}" | awk -F= '/^ID_MODEL_ID=/{print $2; exit}')
+            if [ -n "${vendor_hex}" ] && [ -n "${product_hex}" ]; then
+                vendor=$((16#${vendor_hex}))
+                product=$((16#${product_hex}))
+                for cfg in /tmp/joypads/*.cfg; do
+                    [ -f "${cfg}" ] || continue
+                    if grep -q "^input_vendor_id = \"${vendor}\"" "${cfg}" && \
+                       grep -q "^input_product_id = \"${product}\"" "${cfg}"; then
+                        MY_CONTROLLER_CFG="${cfg}"
+                        if grep -q '^input_driver = "udev"' "${cfg}"; then
+                            break
+                        fi
+                    fi
+                done
+            fi
+            break
+        done
+    fi
+    if [ -z "${MY_CONTROLLER_CFG}" ] && [ -n "${MY_CONTROLLER}" ]; then
+        MY_CONTROLLER_CFG="/tmp/joypads/${MY_CONTROLLER}.cfg"
+    fi
+
     ### Remove any input settings retroarch may have added.
     sed -i '/input_player[0-9]/d' ${RETROARCH_CONFIG}
 
     if [ "$(get_setting system.autohotkeys)" == "1" ]
     then
-        if [ -e "/tmp/joypads/${MY_CONTROLLER}.cfg" ]
+        if [ -n "${MY_CONTROLLER_CFG}" ] && [ -e "${MY_CONTROLLER_CFG}" ]
         then
-            cp /tmp/joypads/"${MY_CONTROLLER}.cfg" /tmp
-            sed -i "s# = #=#g" /tmp/"${MY_CONTROLLER}.cfg"
-            source /tmp/"${MY_CONTROLLER}.cfg"
+            cp "${MY_CONTROLLER_CFG}" /tmp/controller-hotkeys.cfg
+            sed -i "s# = #=#g" /tmp/controller-hotkeys.cfg
+            source /tmp/controller-hotkeys.cfg
             for HKEYSETTING in input_enable_hotkey_btn input_bind_hold            \
                                input_exit_emulator_btn input_fps_toggle_btn       \
                                input_menu_toggle_btn input_save_state_btn         \
@@ -411,7 +442,7 @@ input_rewind_axis = "${input_l2_axis}"
 input_rewind_btn = "nul"
 EOF
             fi
-            rm -f /tmp/"${MY_CONTROLLER}.cfg"
+            rm -f /tmp/controller-hotkeys.cfg
         fi
     fi
 }
