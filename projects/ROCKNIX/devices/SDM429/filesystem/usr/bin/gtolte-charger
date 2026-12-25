@@ -1,0 +1,420 @@
+#!/usr/bin/python3
+"""Charging-only screen for the Samsung Galaxy Tab A 8.0 (SM-T295 / gtolte).
+
+Started by gtolte-charger.service from charge-mode.target when lk2nd
+detects a charger cold boot and appends
+"lk2nd.mode=charger systemd.unit=charge-mode.target" to the kernel cmdline.
+Draws a minimal battery screen directly on /dev/fb0 (no compositor), turns
+the backlight off after SCREEN_ON seconds, wakes on a short power-key press,
+starts the full system when the power key is held for HOLD seconds, and
+powers off when the charger is removed.
+"""
+import array
+import errno
+import glob
+import mmap
+import os
+import select
+import struct
+import subprocess
+import sys
+import time
+
+BATTERY = "/sys/class/power_supply/pmi632-battery"
+CHARGER = "/sys/class/power_supply/pmi632-charger"
+BACKLIGHT = "/sys/class/backlight/backlight/brightness"
+FB = "/dev/fb0"
+
+KEY_POWER = 116
+EV_KEY = 1
+HOLD = 1.5          # seconds on the power key to start the full system
+SCREEN_ON = 20.0    # seconds the screen stays lit
+UNPLUGGED = 3.0     # seconds without a charger before shutting down
+EVENT = struct.Struct("llHHi")
+
+# Native portrait framebuffer is 800x1280; the UI is drawn in landscape
+# 1280x800 and rotated 90 degrees clockwise (matching KWin's rotation.right).
+FB_W, FB_H = 800, 1280
+UI_W, UI_H = 1280, 800
+ROTATION = 90
+
+BLACK = 0x000000
+WHITE = 0xFFFFFF
+GRAY = 0x9A9A9A
+GREEN = 0x00DC50
+ORANGE = 0xFF8C00
+RED = 0xFF3030
+
+# 5x7 bitmap font, msb is the leftmost pixel.
+FONT = {
+    ' ': (0, 0, 0, 0, 0, 0, 0),
+    '0': (0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110),
+    '1': (0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110),
+    '2': (0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111),
+    '3': (0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110),
+    '4': (0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010),
+    '5': (0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110),
+    '6': (0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110),
+    '7': (0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000),
+    '8': (0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110),
+    '9': (0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100),
+    '%': (0b11000, 0b11001, 0b00010, 0b00100, 0b01000, 0b10011, 0b00011),
+    'A': (0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001),
+    'B': (0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110),
+    'C': (0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110),
+    'D': (0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110),
+    'E': (0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111),
+    'F': (0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000),
+    'G': (0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110),
+    'H': (0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001),
+    'I': (0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110),
+    'J': (0b00111, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100),
+    'K': (0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001),
+    'L': (0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111),
+    'M': (0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001),
+    'N': (0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001),
+    'O': (0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110),
+    'P': (0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000),
+    'Q': (0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101),
+    'R': (0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001),
+    'S': (0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110),
+    'T': (0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100),
+    'U': (0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110),
+    'V': (0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100),
+    'W': (0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b10101, 0b01010),
+    'X': (0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001),
+    'Y': (0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100),
+    'Z': (0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111),
+    '.': (0, 0, 0, 0, 0, 0b00110, 0b00110),
+    '-': (0, 0, 0, 0b11111, 0, 0, 0),
+    '!': (0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0, 0b00100),
+}
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def write(path, value):
+    try:
+        with open(path, "w") as f:
+            f.write(str(value))
+        return True
+    except OSError as e:
+        log(f"write {path}: {e}")
+        return False
+
+
+def log(*args):
+    print(time.strftime("%H:%M:%S"), *args, flush=True)
+
+
+def on_charger():
+    for p in glob.glob("/sys/class/power_supply/*"):
+        if read(p + "/type") == "Battery":
+            continue
+        if read(p + "/online") == "1":
+            return True
+    return False
+
+
+def battery_state():
+    cap = read(BATTERY + "/capacity", "?")
+    status = read(BATTERY + "/status", "")
+    online = on_charger()
+    return cap, status, online
+
+
+def draw_rect(img, x, y, w, h, color):
+    if w <= 0 or h <= 0:
+        return
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(UI_W, x + w), min(UI_H, y + h)
+    if x1 <= x0 or y1 <= y0:
+        return
+    if ROTATION == 90:
+        # (x,y) -> (px = UI_H - 1 - y, py = x)
+        px0, py0 = UI_H - y1, x0
+        pw, ph = y1 - y0, x1 - x0
+    elif ROTATION == 270:
+        # (x,y) -> (px = y, py = UI_W - 1 - x)
+        px0, py0 = y0, UI_W - x1
+        pw, ph = y1 - y0, x1 - x0
+    else:
+        raise ValueError("unsupported rotation")
+    row = array.array("I", [color]) * pw
+    for py in range(py0, py0 + ph):
+        start = py * FB_W + px0
+        img[start:start + pw] = row
+
+
+def draw_text(img, text, cx, cy, scale, color):
+    text = text.upper()
+    cw, gap, ch = 5 * scale, scale, 7 * scale
+    total = len(text) * cw + max(0, len(text) - 1) * gap
+    x0 = cx - total // 2
+    y0 = cy - ch // 2
+    for i, c in enumerate(text):
+        glyph = FONT.get(c, FONT[' '])
+        gx = x0 + i * (cw + gap)
+        for row, bits in enumerate(glyph):
+            if not bits:
+                continue
+            for col in range(5):
+                if bits & (1 << (4 - col)):
+                    draw_rect(img, gx + col * scale, y0 + row * scale,
+                              scale, scale, color)
+
+
+def render(cap, status, online, message=None):
+    img = array.array("I", [BLACK]) * (FB_W * FB_H)
+    try:
+        level = max(0, min(100, int(cap)))
+    except ValueError:
+        level = 0
+    full = status == "Full" and level >= 100
+    if not online:
+        fill_color = ORANGE
+    elif full:
+        fill_color = GREEN
+    else:
+        fill_color = GREEN
+
+    # Battery outline and nub.
+    draw_rect(img, 382, 175, 480, 210, WHITE)
+    draw_rect(img, 872, 235, 28, 90, WHITE)
+    draw_rect(img, 394, 187, 456, 186, BLACK)
+    # Charge level bar.
+    inner_x, inner_y, inner_w, inner_h = 402, 195, 440, 170
+    if level > 0:
+        draw_rect(img, inner_x, inner_y, max(2, inner_w * level // 100),
+                  inner_h, fill_color)
+
+    draw_text(img, f"{level}%", 640, 480, 12, WHITE)
+
+    if message:
+        status_text, status_color, hint = message
+    elif not online:
+        status_text, status_color = "CHARGER REMOVED", ORANGE
+        hint = "POWERING OFF"
+    elif full:
+        status_text, status_color = "CHARGED", GREEN
+        hint = "HOLD POWER TO START"
+    else:
+        status_text, status_color = "CHARGING", GREEN
+        hint = "HOLD POWER TO START"
+    draw_text(img, status_text, 640, 585, 5, status_color)
+    draw_text(img, hint, 640, 680, 3, GRAY)
+    return img
+
+
+def open_fb():
+    fd = os.open(FB, os.O_RDWR)
+    size = FB_W * FB_H * 4
+    mm = mmap.mmap(fd, size, flags=mmap.MAP_SHARED,
+                   prot=mmap.PROT_READ | mmap.PROT_WRITE)
+    os.close(fd)
+    return mm
+
+
+def show(mm, img):
+    mm.seek(0)
+    mm.write(img.tobytes())
+
+
+class Screen:
+    def __init__(self):
+        self.mm = open_fb()
+        # Make sure the fbcon is unblanked.
+        write("/sys/class/graphics/fb0/blank", 0)
+        cur = read(BACKLIGHT, "0")
+        try:
+            cur = int(cur)
+        except ValueError:
+            cur = 0
+        self.max_level = int(read("/sys/class/backlight/backlight/max_brightness", "255") or 255)
+        self.on_level = min(cur if cur > 0 else 127, self.max_level)
+        self.lit = False
+        self.until = 0.0
+        self._drawn = 0.0
+
+    def brightness(self, lit):
+        write(BACKLIGHT, self.on_level if lit else 0)
+
+    def wake(self):
+        self.until = time.monotonic() + SCREEN_ON
+        if not self.lit:
+            self.lit = True
+            self.brightness(True)
+
+    def tick(self):
+        if self.lit and time.monotonic() >= self.until:
+            self.lit = False
+            self.brightness(False)
+
+    def close(self):
+        self.brightness(True)
+        try:
+            self.mm.close()
+        except Exception:
+            pass
+
+
+def find_power_key():
+    for _ in range(30):
+        for p in glob.glob("/dev/input/by-path/*pwrkey-event"):
+            return os.open(p, os.O_RDONLY | os.O_NONBLOCK)
+        for ev in glob.glob("/sys/class/input/event*"):
+            if read(ev + "/device/name") == "pm8941_pwrkey":
+                return os.open("/dev/input/" + os.path.basename(ev),
+                               os.O_RDONLY | os.O_NONBLOCK)
+        time.sleep(0.2)
+    return None
+
+
+def start_system(screen):
+    log("power key held: starting system")
+    screen.close()
+    for attempt in range(3):
+        r = subprocess.run(["/usr/bin/systemctl", "--no-block", "isolate",
+                            "rocknix.target"], check=False)
+        if r.returncode == 0:
+            return True
+        log("starting system failed, rc", r.returncode)
+        time.sleep(0.3)
+    screen.brightness(True)
+    return False
+
+
+def poweroff(screen):
+    log("charger removed: powering off")
+    screen.brightness(False)
+    subprocess.run(["/usr/bin/systemctl", "poweroff"], check=False)
+    # Fallback if systemctl is unavailable in the minimal target.
+    try:
+        with open("/proc/sysrq-trigger", "w") as f:
+            f.write("o")
+    except OSError:
+        pass
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--preview":
+        cap, status, online = battery_state()
+        img = render(cap, status, online)
+        with open(sys.argv[2], "wb") as f:
+            f.write(f"P6\n{FB_W} {FB_H}\n255\n".encode())
+            out = bytearray(FB_W * FB_H * 3)
+            j = 0
+            for v in img:
+                out[j] = (v >> 16) & 255
+                out[j + 1] = (v >> 8) & 255
+                out[j + 2] = v & 255
+                j += 3
+            f.write(out)
+        return 0
+
+    no_poweroff = "--no-poweroff" in sys.argv
+    for _ in range(100):
+        if os.path.exists(BATTERY + "/capacity") and os.path.exists(FB):
+            break
+        time.sleep(0.1)
+
+    screen = Screen()
+    key = find_power_key()
+    if key is None:
+        log("power key not found")
+    log("started: battery", read(BATTERY + "/capacity", "?"),
+        read(BATTERY + "/status", "?"), "charger", on_charger(),
+        "backlight", screen.on_level)
+
+    pressed = None
+    unplugged = None
+    message = None
+    last_key_state = None
+    screen.wake()
+
+    while True:
+        now = time.monotonic()
+        cap, status, online = battery_state()
+
+        if online:
+            if unplugged is not None:
+                log("charger reconnected")
+            unplugged = None
+            message = None
+        else:
+            if unplugged is None:
+                unplugged = now
+                message = ("CHARGER REMOVED", ORANGE, "POWERING OFF")
+                log("charger removed")
+                screen.wake()
+            elif now - unplugged >= UNPLUGGED:
+                if no_poweroff:
+                    if message and message[0] == "CHARGER REMOVED":
+                        message = ("CHARGER REMOVED", ORANGE, "NO POWEROFF")
+                    unplugged = now - UNPLUGGED + 1.0
+                else:
+                    poweroff(screen)
+                    return 0
+
+        key_state = (cap, status, online, message)
+        if key_state != last_key_state:
+            log("state:", cap, status, "online", online,
+                message[0] if message else "")
+            last_key_state = key_state
+            if screen.lit:
+                show(screen.mm, render(cap, status, online, message))
+                screen._drawn = now
+        elif screen.lit and now - screen._drawn >= 2.0:
+            show(screen.mm, render(cap, status, online, message))
+            screen._drawn = now
+        screen.tick()
+
+        if pressed is not None and now - pressed >= HOLD:
+            pressed = None
+            if start_system(screen):
+                return 0
+
+        wait = 0.1 if pressed is not None else 0.5
+        if key is None:
+            time.sleep(wait)
+            continue
+        ready = select.select([key], [], [], wait)[0]
+        if not ready:
+            continue
+        try:
+            data = os.read(key, EVENT.size * 32)
+        except OSError as e:
+            if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                continue
+            raise
+        for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
+            sec, usec, etype, code, value = EVENT.unpack_from(data, off)
+            if etype != EV_KEY or code != KEY_POWER:
+                continue
+            if value == 1:
+                log("power key down")
+                pressed = time.monotonic()
+                screen.wake()
+                show(screen.mm, render(cap, status, online, message))
+                screen._drawn = time.monotonic()
+            elif value == 0 and pressed is not None:
+                held = time.monotonic() - pressed
+                log(f"power key up after {held:.1f} s")
+                pressed = None
+                if held >= HOLD:
+                    if start_system(screen):
+                        return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:
+        log("fatal:", repr(e))
+        raise

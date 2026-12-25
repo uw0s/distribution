@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[Unit]
+Description=Charging-only mode (Samsung Galaxy Tab A 8.0 LTE / SM-T295)
+Requires=basic.target
+After=basic.target
+Wants=gtolte-charger.service
+Conflicts=rocknix.target graphical.target
+AllowIsolate=yes

@@ -74,6 +74,41 @@ Full image build is intended for GitHub Actions:
 toolchain and base `ROCKNIX-base-image-SDM429-*` artifact using the upstream
 `ghcr.io/rocknix/rocknix-build:latest` container.
 
+
+## Charging-only mode (charger cold boot)
+
+When the powered-off tablet is started by plugging in a charger, lk2nd detects
+the charger cold boot (via the original Samsung bootloader cmdline or its own
+`target_pause_for_battery_charge()` PMIC/PON check) and appends
+`lk2nd.mode=charger systemd.unit=charge-mode.target` to the extlinux kernel
+cmdline. Patches against lk2nd `b1a546b` are in `lk2nd/`:
+
+- `0001-dts-msm8952-sdm429-samsung-gtowifi-Add-Samsung-Galax.patch`: adds the
+  `gtolte`/SM-T295 device node so lk2nd matches `T295*` bootloaders.
+- `0002-lk2nd-Pass-charger-boot-mode-to-non-Android-boots-as.patch`: appends
+  the charger cmdline to non-Android (extlinux) boots.
+
+The resulting boot image is packed as a 64 MiB Samsung boot image with the
+`SignerVer02` block and AVB footer (`fix_bootable_image.py`). Because the
+fixed image is 64 MiB, flash BOOT as a raw partition image (from Linux with
+`dd`, or from Download Mode with `heimdall flash --BOOT ...`), **not** with
+`fastboot flash lk2nd`/`fastboot flash boot` (lk2nd's virtual partitions are
+smaller).
+
+Userspace side is in `filesystem/`:
+
+- `charge-mode.target`: minimal systemd target (basic system only; no GUI,
+  audio, network or Samba/HTTP) with `Conflicts=rocknix.target graphical.target`.
+- `gtolte-charger.service` + `/usr/bin/gtolte-charger`: directly draws a
+  battery icon / percentage / status on `/dev/fb0` (native 800x1280, rotated
+  90 degrees clockwise to landscape), controls
+  `/sys/class/backlight/backlight`, and reads the `pm8941_pwrkey` evdev node.
+  - screen stays lit 20 s, then backlight off;
+  - short power press wakes the screen;
+  - holding power 1.5 s runs `systemctl isolate rocknix.target` to start the
+    full ROCKNIX GUI;
+  - unplugging the charger for 3 s runs `systemctl poweroff`.
+
 ## Platform quirks
 
 `projects/ROCKNIX/packages/hardware/quirks/platforms/SDM429/` provides the

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[Unit]
+Description=Charging-only screen (Samsung Galaxy Tab A 8.0 LTE / SM-T295)
+After=basic.target
+PartOf=charge-mode.target
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/gtolte-charger
+Restart=on-failure
+RestartSec=1
+TimeoutStopSec=5
