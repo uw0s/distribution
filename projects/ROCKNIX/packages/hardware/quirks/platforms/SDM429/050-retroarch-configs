@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present ROCKNIX (https://github.com/ROCKNIX)
+
+# Threaded video stalls on the SDM429 Freedreno/wayland path (huge frame
+# drops and unresponsive input); use synchronous video.
+sed -i '/^video_threaded =/c\video_threaded = "false"' /storage/.config/retroarch/retroarch.cfg 2>/dev/null || true
