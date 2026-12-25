@@ -289,11 +289,14 @@ get_devices() {
   local FOUNDTOUCH=false
   local RETRY=0
 
-  ### Re-scan from an empty list, otherwise every retry and hotplug reload appends duplicates.
-  INPUT_DEVICES=()
-  TOUCH_DEVICES=()
-
   while [ ${KJDEVS} = false ]; do
+    ### Re-scan from an empty list, otherwise every retry appends duplicates.
+    INPUT_DEVICES=()
+    TOUCH_DEVICES=()
+    FOUNDKEYS=false
+    FOUNDJOY=false
+    FOUNDTOUCH=false
+
     for DEV in /dev/input/ev*
     do
       unset SUPPORTS
@@ -302,15 +305,17 @@ get_devices() {
         DEVICE=$(udevadm info ${DEV} | awk 'BEGIN {FS="="} /DEVNAME=/ {print $2}')
         INPUT_DEVICES+=("${DEVICE}")
         [[ "${SUPPORTS}" =~ ID_INPUT_TOUCHSCREEN ]] && TOUCH_DEVICES+=("${DEVICE}")
+        if [[ "${SUPPORTS}" =~ ID_INPUT_TOUCHSCREEN ]]; then
+          ${DEBUG} && log $0 "Found Touchscreen: ${DEVICE}"
+          FOUNDTOUCH=true
+        fi
+        if [[ "${SUPPORTS}" =~ ID_INPUT_JOYSTICK ]]; then
+          ${DEBUG} && log $0 "Found Joystick: ${DEVICE}"
+          FOUNDJOY=true
+        fi
         if [[ "${SUPPORTS}" =~ ID_INPUT_KEY ]]; then
           ${DEBUG} && log $0 "Found Keyboard: ${DEVICE}"
           FOUNDKEYS=true
-        elif [[ "${SUPPORTS}" =~ ID_INPUT_TOUCHSCREEN ]]; then
-          ${DEBUG} && log $0 "Found Touchscreen: ${DEVICE}"
-          FOUNDTOUCH=true
-        elif [[ "${SUPPORTS}" =~ ID_INPUT_JOYSTICK ]]; then
-          ${DEBUG} && log $0 "Found Joystick: ${DEVICE}"
-          FOUNDJOY=true
         fi
       fi
     done
