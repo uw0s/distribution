@@ -16,7 +16,7 @@ unset AC_STATUS
 ledcontrol $(get_setting led.color)
 
 while true; do
-  AC_STATUS="$(cat /sys/class/power_supply/[bB][aA][tT]*/status 2>/dev/null)"
+  AC_STATUS="$(battery_status)"
   if [[ ! "${CURRENT_MODE}" =~ ${AC_STATUS} ]]; then
     case ${AC_STATUS} in
       Disch*)
@@ -46,6 +46,7 @@ while true; do
   fi
   ### Until we have an overlay. :rofl:
   BATLEFT=$(battery_percent)
+  BATLEFT=${BATLEFT:-0}
   if (( "${BATCNT}" >= "20" )) && [[ "${AC_STATUS}" =~ Disch ]]; then
     AUDIBLEALERT=$(get_setting system.battery.warning)
     AUDIBLEALERT_THRESHOLD=$(get_setting system.battery.warning_threshold)
@@ -61,7 +62,7 @@ while true; do
         BATCNT=0
       fi
     fi
-  elif (( "${BATLEFT}" > "97" )); then
+  elif (( "${BATLEFT}" > 97 )); then
     if [ "${DEVICE_LED_CHARGING}" = "true" ]; then
       # Reset the LED as if the battery was full.
       ledcontrol discharging
