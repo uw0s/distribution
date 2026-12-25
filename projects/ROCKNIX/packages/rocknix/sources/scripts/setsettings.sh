@@ -366,14 +366,15 @@ function configure_hotkeys() {
             ev_props=$(udevadm info --query=property --name="${ev}" 2>/dev/null) || continue
             echo "${ev_props}" | grep -q '^ID_INPUT_JOYSTICK=1$' || continue
             MY_CONTROLLER=$(cat "/sys/class/input/${ev##*/}/device/name" 2>/dev/null)
-            vendor_hex=$(echo "${ev_props}" | awk -F= '/^ID_VENDOR_ID=/{print $2; exit}')
-            product_hex=$(echo "${ev_props}" | awk -F= '/^ID_MODEL_ID=/{print $2; exit}')
+            vendor_hex=$(cat "/sys/class/input/${ev##*/}/device/id/vendor" 2>/dev/null)
+            product_hex=$(cat "/sys/class/input/${ev##*/}/device/id/product" 2>/dev/null)
             if [ -n "${vendor_hex}" ] && [ -n "${product_hex}" ]; then
                 vendor=$((16#${vendor_hex}))
                 product=$((16#${product_hex}))
                 for cfg in /tmp/joypads/*.cfg; do
                     [ -f "${cfg}" ] || continue
-                    if grep -q "^input_vendor_id = \"${vendor}\"" "${cfg}" && \
+                    if grep -Fqx "input_device = \"${MY_CONTROLLER}\"" "${cfg}" && \
+                       grep -q "^input_vendor_id = \"${vendor}\"" "${cfg}" && \
                        grep -q "^input_product_id = \"${product}\"" "${cfg}"; then
                         MY_CONTROLLER_CFG="${cfg}"
                         if grep -q '^input_driver = "udev"' "${cfg}"; then
