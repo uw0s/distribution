@@ -8,9 +8,9 @@ on:
         required: false
         default: "51578769427"
       reuse_artifacts_run:
-        description: "Workflow run ID to reuse completed aarch64, aarch64 build, rust, mame-lr and qt6 artifacts from (empty = rebuild them)"
+        description: "Workflow run ID to reuse completed aarch64, aarch64 build, rust and mame-lr artifacts from (empty = rebuild them)"
         required: false
-        default: ""
+        default: "51650161651"
 
 permissions:
   actions: write
@@ -117,25 +117,6 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  fetch-aarch64-qt6:
-    if: ${{ inputs.reuse_artifacts_run != '' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Download cached qt6 artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: qt6 (SDM429)
-          path: .
-          run-id: ${{ inputs.reuse_artifacts_run }}
-          github-token: ${{ github.token }}
-      - name: Re-publish qt6 artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: qt6 (SDM429)
-          path: build.qt6.tar.zst
-          compression-level: 0
-          if-no-files-found: error
-
   build-aarch64:
     needs:
       - fetch-toolchain
@@ -175,7 +156,8 @@ jobs:
   build-aarch64-qt6:
     needs:
       - build-aarch64
-    if: ${{ inputs.reuse_artifacts_run == '' && always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+      - fetch-aarch64
+    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-qt6.yml
     secrets: inherit
     with:
@@ -190,7 +172,6 @@ jobs:
       - build-aarch64-qt6
       - fetch-aarch64
       - fetch-aarch64-mame-lr
-      - fetch-aarch64-qt6
     if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-emu-libretro.yml
     secrets: inherit
@@ -205,7 +186,6 @@ jobs:
       - build-aarch64-qt6
       - build-aarch64-rust
       - fetch-aarch64
-      - fetch-aarch64-qt6
       - fetch-aarch64-rust
     if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/build-aarch64-emu-standalone.yml
