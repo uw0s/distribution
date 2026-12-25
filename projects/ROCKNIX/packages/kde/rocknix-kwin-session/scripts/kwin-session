@@ -26,7 +26,12 @@ fi
 if ! tr -d '\0' < /proc/device-tree/compatible 2>/dev/null | grep -q "qcom,sdm429"; then
   export KWIN_DRM_AFBC_PLANES=1
 fi
-export KWIN_DRM_MAIN_THREAD_COMMIT=1
+# SDM429/MDP5: main-thread commits submit the next frame immediately on pageflip,
+# racing cleanup of the previous nonblocking commit; the disabled-plane fake
+# commits then fail with EBUSY and frames are dropped. Use KWin's commit thread.
+if ! tr -d '\0' < /proc/device-tree/compatible 2>/dev/null | grep -q "qcom,sdm429"; then
+  export KWIN_DRM_MAIN_THREAD_COMMIT=1
+fi
 export KWIN_NO_IMPLICIT_FENCE_WAIT=1
 plane_rotation || export KWIN_ENABLE_HW_ROTATION=0
 
